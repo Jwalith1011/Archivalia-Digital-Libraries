@@ -175,11 +175,36 @@ class AuthenticationFilterTest {
         assertFalse(called.get());
 
         MockServerHttpRequest badReq = MockServerHttpRequest.get("/books")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer invalid.jwt.token")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer invalid_token_123")
                 .build();
         MockServerWebExchange badEx = MockServerWebExchange.from(badReq);
         filter.apply(new AuthenticationFilter.Config()).filter(badEx, chain).block();
         assertEquals(HttpStatus.UNAUTHORIZED, badEx.getResponse().getStatusCode());
+        assertFalse(called.get());
+        String badBody = badEx.getResponse().getBodyAsString().block();
+        assertNotNull(badBody);
+        assertTrue(badBody.contains("Unauthorized: Invalid or expired JWT token."));
+
+        MockServerHttpRequest missingReq = MockServerHttpRequest.get("/books").build();
+        MockServerWebExchange missingEx = MockServerWebExchange.from(missingReq);
+        filter.apply(new AuthenticationFilter.Config()).filter(missingEx, chain).block();
+        assertEquals(HttpStatus.UNAUTHORIZED, missingEx.getResponse().getStatusCode());
+        assertFalse(called.get());
+
+        MockServerHttpRequest emptyReq = MockServerHttpRequest.get("/books")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer ")
+                .build();
+        MockServerWebExchange emptyEx = MockServerWebExchange.from(emptyReq);
+        filter.apply(new AuthenticationFilter.Config()).filter(emptyEx, chain).block();
+        assertEquals(HttpStatus.UNAUTHORIZED, emptyEx.getResponse().getStatusCode());
+        assertFalse(called.get());
+
+        MockServerHttpRequest malformedHdrReq = MockServerHttpRequest.get("/books")
+                .header(HttpHeaders.AUTHORIZATION, "invalid_token_123")
+                .build();
+        MockServerWebExchange malformedHdrEx = MockServerWebExchange.from(malformedHdrReq);
+        filter.apply(new AuthenticationFilter.Config()).filter(malformedHdrEx, chain).block();
+        assertEquals(HttpStatus.UNAUTHORIZED, malformedHdrEx.getResponse().getStatusCode());
         assertFalse(called.get());
     }
 

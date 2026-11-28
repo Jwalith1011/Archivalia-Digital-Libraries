@@ -79,6 +79,23 @@
         .status-paid { background: #dcfce7; color: #15803d; }
         .empty-state { padding: 3rem; text-align: center; color: var(--text-muted); }
         .admin-grid { display: grid; grid-template-columns: 340px 1fr; gap: 1.5rem; }
+        main.with-sidebar { max-width: 1360px; display: grid; grid-template-columns: 250px 1fr; gap: 1.5rem; align-items: start; }
+        .role-sidebar { background: white; border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1rem; position: sticky; top: 4.75rem; }
+        .sidebar-header { padding: 0.5rem 0.6rem 0.85rem; border-bottom: 1px solid var(--border); margin-bottom: 0.75rem; }
+        .sidebar-title { font-size: 0.95rem; font-weight: 700; color: var(--primary); }
+        .sidebar-sub { font-size: 0.76rem; color: var(--text-muted); margin-top: 0.2rem; }
+        .sidebar-nav { display: flex; flex-direction: column; gap: 0.3rem; }
+        .sidebar-btn { width: 100%; text-align: left; background: none; border: 1px solid transparent; padding: 0.6rem 0.75rem; border-radius: 8px; font-size: 0.86rem; font-weight: 500; color: var(--text-main); cursor: pointer; display: flex; justify-content: space-between; align-items: center; transition: all 0.15s; }
+        .sidebar-btn:hover { background: #f1f5f9; color: var(--primary); }
+        .sidebar-btn.active { background: #eff6ff; color: var(--primary); border-color: #bfdbfe; font-weight: 600; }
+        .role-workspace { min-width: 0; width: 100%; }
+        .kpi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+        .kpi-card { background: white; border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 1rem 1.15rem; }
+        .kpi-label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); font-weight: 600; }
+        .kpi-value { font-size: 1.65rem; font-weight: 700; color: var(--primary); margin-top: 0.3rem; }
+        .kpi-sub { font-size: 0.76rem; color: var(--text-muted); margin-top: 0.2rem; }
+        .policy-banner { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; padding: 0.9rem 1.15rem; border-radius: var(--radius); margin-bottom: 1.25rem; font-size: 0.86rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; }
+        @media (max-width: 900px) { main.with-sidebar { grid-template-columns: 1fr; } .role-sidebar { position: static; } }
         @media (max-width: 850px) { .admin-grid { grid-template-columns: 1fr; } }
         footer { margin-top: auto; border-top: 1px solid var(--border); background: white; padding: 1rem 1.5rem; text-align: center; font-size: 0.8rem; color: var(--text-muted); }
     </style>
@@ -114,7 +131,15 @@
         </div>
     </nav>
 
-    <main>
+    <main id="appMain">
+        <aside id="roleSidebar" class="role-sidebar" style="display: none;">
+            <div class="sidebar-header">
+                <div id="sidebarRoleTitle" class="sidebar-title">Workspace</div>
+                <div id="sidebarRoleSub" class="sidebar-sub">Archivalia Digital Libraries</div>
+            </div>
+            <nav id="sidebarNav" class="sidebar-nav"></nav>
+        </aside>
+        <div id="roleWorkspace" class="role-workspace">
         <!-- Auth Section -->
         <section id="authSection" class="auth-shell">
             <div class="auth-aside">
@@ -185,8 +210,13 @@
                 </div>
                 <div id="recommendationsList" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:0.85rem;"></div>
             </div>
-            <div class="search-box">
-                <input type="text" id="bookSearchInput" placeholder="🔍 Search catalog by title, author, or category..." oninput="debounceSearch()">
+            <div class="search-box" style="flex-wrap: wrap;">
+                <input type="text" id="bookSearchInput" placeholder="🔍 Search catalog by title, author, ISBN, or category..." oninput="debounceSearch()" style="min-width: 220px;">
+                <select id="bookAvailabilityFilter" class="form-control" style="max-width: 190px;" onchange="loadBooks(document.getElementById('bookSearchInput').value.trim())">
+                    <option value="ALL">All Availability</option>
+                    <option value="AVAILABLE">Available Only</option>
+                    <option value="OUT_OF_STOCK">Out of Stock</option>
+                </select>
                 <button class="btn btn-outline" onclick="loadBooks()">Refresh</button>
             </div>
             <div id="booksList" class="books-grid"></div>
@@ -351,6 +381,37 @@
             </div>
         </section>
 
+        <!-- Edit Book Modal -->
+        <div id="editBookModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.65); z-index:9997; padding:1.5rem; align-items:center; justify-content:center;">
+            <div style="background:white; border-radius:12px; width:100%; max-width:540px; padding:1.5rem; box-shadow:0 20px 40px rgba(0,0,0,0.25); max-height:90vh; overflow-y:auto;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+                    <h3 id="editBookModalHeading" style="color:var(--primary);">Edit Book</h3>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="closeEditBookModal()">Close</button>
+                </div>
+                <form id="editBookForm" onsubmit="handleUpdateBook(event)">
+                    <input type="hidden" id="editBookId">
+                    <div class="form-group"><label for="editBookTitle">Title</label><input type="text" id="editBookTitle" class="form-control" required></div>
+                    <div class="form-group"><label for="editBookAuthor">Author</label><input type="text" id="editBookAuthor" class="form-control" required></div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+                        <div class="form-group"><label for="editBookCategory">Category</label><input type="text" id="editBookCategory" class="form-control" required></div>
+                        <div class="form-group"><label for="editBookIsbn">ISBN</label><input type="text" id="editBookIsbn" class="form-control" required></div>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+                        <div class="form-group"><label for="editBookPublisher">Publisher</label><input type="text" id="editBookPublisher" class="form-control"></div>
+                        <div class="form-group"><label for="editBookShelf">Shelf Location</label><input type="text" id="editBookShelf" class="form-control"></div>
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+                        <div class="form-group"><label for="editBookTotalCopies">Total Copies</label><input type="number" id="editBookTotalCopies" class="form-control" min="1" required></div>
+                        <div class="form-group"><label for="editBookAvailableCopies">Available Copies</label><input type="number" id="editBookAvailableCopies" class="form-control" min="0" required></div>
+                    </div>
+                    <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:0.75rem;">
+                        <button type="button" class="btn btn-outline btn-sm" onclick="closeEditBookModal()">Cancel</button>
+                        <button type="submit" id="editBookSubmitBtn" class="btn btn-primary btn-sm">Save Changes</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
         <!-- Admin Section -->
         <section id="adminSection" style="display: none;">
             <div class="admin-grid">
@@ -370,6 +431,12 @@
                     </form>
                 </div>
                 <div>
+                    <div class="table-card">
+                        <div class="table-header"><h3>Manage Book Catalog</h3><button class="btn btn-outline btn-sm" onclick="loadAdminBooks()">Refresh</button></div>
+                        <div class="table-scroll">
+                            <table><thead><tr><th>ID</th><th>Title</th><th>Author</th><th>ISBN</th><th>Copies</th><th>Shelf</th><th>Action</th></tr></thead><tbody id="adminBooksTableBody"></tbody></table>
+                        </div>
+                    </div>
                     <div class="table-card">
                         <div class="table-header"><h3>Active System Loans</h3><button class="btn btn-outline btn-sm" onclick="loadAdminActiveLoans()">Refresh</button></div>
                         <table><thead><tr><th>Loan ID</th><th>User</th><th>Title</th><th>Due Date</th><th>Status</th></tr></thead><tbody id="adminLoansTableBody"></tbody></table>
@@ -402,9 +469,21 @@
                     </form>
                 </div>
                 <div class="table-card">
-                    <div class="table-header">
+                    <div class="table-header" style="flex-wrap: wrap; gap: 0.5rem;">
                         <h3>👥 User Directory &amp; Role Management</h3>
-                        <button class="btn btn-outline btn-sm" onclick="loadAdminUsers()">Refresh</button>
+                        <div style="display:flex; gap:0.45rem; flex-wrap:wrap; align-items:center;">
+                            <input type="text" id="adminUserSearchInput" class="form-control" style="width:170px; padding:0.35rem 0.6rem; font-size:0.8rem;" placeholder="Search users..." oninput="renderFilteredAdminUsers()">
+                            <select id="adminUserRoleFilter" class="form-control" style="width:150px; padding:0.35rem 0.6rem; font-size:0.8rem;" onchange="renderFilteredAdminUsers()">
+                                <option value="">All Roles</option>
+                                <option value="ROLE_STUDENT">Student</option>
+                                <option value="ROLE_FACULTY">Faculty</option>
+                                <option value="ROLE_RESEARCHER">Researcher</option>
+                                <option value="ROLE_LIBRARIAN">Librarian</option>
+                                <option value="ROLE_SUPER_ADMIN">Super Admin</option>
+                                <option value="ROLE_ADMIN">Legacy Admin</option>
+                            </select>
+                            <button class="btn btn-outline btn-sm" onclick="loadAdminUsers()">Refresh</button>
+                        </div>
                     </div>
                     <table>
                         <thead>
@@ -421,6 +500,152 @@
                 </div>
             </div>
         </section>
+
+        <!-- Role Overview Homepage -->
+        <section id="roleOverviewSection" style="display: none;">
+            <div id="roleOverviewHeader" class="policy-banner"></div>
+            <div id="roleKpiGrid" class="kpi-grid"></div>
+            <div id="roleOverviewBody"></div>
+        </section>
+
+        <!-- Librarian / Super Admin Circulation Desk -->
+        <section id="librarianCirculationSection" style="display: none;">
+            <div class="search-box" style="flex-wrap: wrap;">
+                <input type="text" id="circSearchInput" placeholder="🔍 Search by student name, ID, or book title..." oninput="renderCirculationDesk()" style="min-width: 220px;">
+                <select id="circStatusFilter" class="form-control" style="max-width: 190px;" onchange="renderCirculationDesk()">
+                    <option value="ALL">All Active &amp; Overdue</option>
+                    <option value="BORROWED">Borrowed (On Time)</option>
+                    <option value="DUE_SOON">Due Soon (≤ 3 days)</option>
+                    <option value="OVERDUE">Overdue Only</option>
+                </select>
+                <button type="button" class="btn btn-outline" onclick="loadCirculationDesk()">Refresh</button>
+            </div>
+            <div class="table-card">
+                <div class="table-header"><h3>Circulation Desk — Active &amp; Overdue Loans</h3></div>
+                <div class="table-scroll">
+                    <table>
+                        <thead><tr><th>Loan ID</th><th>Student</th><th>Student ID</th><th>Book Title</th><th>Borrow Date</th><th>Due Date</th><th>Return Date</th><th>Status</th><th>Fine</th><th>Action</th></tr></thead>
+                        <tbody id="circDeskTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- Librarian / Super Admin Student Fine Management -->
+        <section id="librarianFinesSection" style="display: none;">
+            <div class="search-box" style="flex-wrap: wrap;">
+                <input type="text" id="staffFineSearchInput" placeholder="🔍 Search student name, ID, or loan..." oninput="renderStaffStudentFines()" style="min-width: 220px;">
+                <select id="staffFineStatusFilter" class="form-control" style="max-width: 170px;" onchange="renderStaffStudentFines()">
+                    <option value="ALL">All Statuses</option>
+                    <option value="UNPAID">Unpaid</option>
+                    <option value="PAID">Paid</option>
+                </select>
+                <select id="staffFineSortSelect" class="form-control" style="max-width: 185px;" onchange="renderStaffStudentFines()">
+                    <option value="NEWEST">Sort: Newest</option>
+                    <option value="AMOUNT_DESC">Sort: Highest Amount</option>
+                    <option value="DAYS_DESC">Sort: Most Overdue Days</option>
+                </select>
+                <button type="button" class="btn btn-outline" onclick="exportStudentFinesCsv()">Export CSV</button>
+                <button type="button" class="btn btn-outline" onclick="loadStaffStudentFines()">Refresh</button>
+            </div>
+            <div class="table-card">
+                <div class="table-header"><h3>Student Fine Management (ROLE_STUDENT Only)</h3></div>
+                <div class="table-scroll">
+                    <table>
+                        <thead><tr><th>Fine ID</th><th>Student Name</th><th>Student ID</th><th>Loan / Book</th><th>Overdue Days</th><th>Amount</th><th>Status</th><th>Paid At</th><th>Action</th></tr></thead>
+                        <tbody id="staffStudentFinesBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- Librarian Member Management -->
+        <section id="librarianMembersSection" style="display: none;">
+            <div class="admin-grid">
+                <div class="admin-form-card" style="background: white; padding: 1.2rem; border-radius: var(--radius); border: 1px solid var(--border); box-shadow: var(--shadow);">
+                    <h3 style="color: var(--primary); margin-bottom: 0.3rem;">Create Reader Account</h3>
+                    <p style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 0.9rem;">Librarians can provision Student, Faculty, or Researcher accounts.</p>
+                    <form id="memberCreateUserForm" onsubmit="handleCreateMemberAccount(event)">
+                        <div class="form-group"><label for="memberUserUsername">Username</label><input type="text" id="memberUserUsername" class="form-control" minlength="3" maxlength="50" placeholder="e.g. faculty1" required></div>
+                        <div class="form-group"><label for="memberUserFullName">Full Name</label><input type="text" id="memberUserFullName" class="form-control" placeholder="e.g. Dr. Alan Smith"></div>
+                        <div class="form-group"><label for="memberUserEmail">Email</label><input type="email" id="memberUserEmail" class="form-control" placeholder="faculty1@university.edu" required></div>
+                        <div class="form-group"><label for="memberUserPassword">Password</label><input type="password" id="memberUserPassword" class="form-control" minlength="6" placeholder="At least 6 characters" required></div>
+                        <div class="form-group">
+                            <label for="memberUserRole">Assigned Role</label>
+                            <select id="memberUserRole" class="form-control" required>
+                                <option value="ROLE_STUDENT">Student (ROLE_STUDENT)</option>
+                                <option value="ROLE_FACULTY">Faculty (ROLE_FACULTY)</option>
+                                <option value="ROLE_RESEARCHER">Researcher (ROLE_RESEARCHER)</option>
+                            </select>
+                        </div>
+                        <button type="submit" id="memberCreateUserBtn" class="btn btn-primary" style="width: 100%;">Create Reader Account</button>
+                    </form>
+                </div>
+                <div>
+                    <div class="search-box" style="flex-wrap: wrap;">
+                        <input type="text" id="memberSearchInput" placeholder="🔍 Search members by username, full name, or email..." oninput="renderMemberDirectory()" style="min-width: 220px;">
+                        <select id="memberRoleFilter" class="form-control" style="max-width: 185px;" onchange="renderMemberDirectory()">
+                            <option value="ALL">All Readers</option>
+                            <option value="ROLE_STUDENT">Students</option>
+                            <option value="ROLE_FACULTY">Faculty</option>
+                            <option value="ROLE_RESEARCHER">Researchers</option>
+                        </select>
+                        <button type="button" class="btn btn-outline" onclick="loadMemberDirectory()">Refresh</button>
+                    </div>
+                    <div class="table-card">
+                        <div class="table-header"><h3>Registered Library Members</h3></div>
+                        <div class="table-scroll">
+                            <table>
+                                <thead><tr><th>ID</th><th>Username</th><th>Full Name</th><th>Email</th><th>Role</th></tr></thead>
+                                <tbody id="memberDirectoryBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Library & Super Admin Reports -->
+        <section id="roleReportsSection" style="display: none;">
+            <div class="table-card" style="padding: 1.25rem;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; flex-wrap:wrap; gap:0.5rem;">
+                    <div>
+                        <h3 style="color:var(--primary);">Operational Reports &amp; CSV Export</h3>
+                        <p style="font-size:0.82rem; color:var(--text-muted);">Live counts and exports generated strictly from backend database records.</p>
+                    </div>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="loadRoleReports()">Refresh Reports</button>
+                </div>
+                <div id="reportsSummaryGrid" class="kpi-grid"></div>
+                <div style="display:flex; flex-wrap:wrap; gap:0.65rem; margin-top:0.5rem;">
+                    <button type="button" class="btn btn-outline btn-sm" onclick="exportReportCsv('books')">Export Book Availability CSV</button>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="exportReportCsv('loans')">Export Active &amp; Overdue Loans CSV</button>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="exportReportCsv('fines')">Export Student Fines CSV</button>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="exportReportCsv('reservations')">Export Reservations CSV</button>
+                    <button type="button" id="exportUsersCsvBtn" class="btn btn-outline btn-sm" onclick="exportReportCsv('users')">Export User Distribution CSV</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Super Admin Administration & Role Matrix -->
+        <section id="superAdminInfoSection" style="display: none;">
+            <div class="table-card" style="padding: 1.25rem;">
+                <h3 style="color:var(--primary); margin-bottom:0.5rem;">Role &amp; Permission Overview</h3>
+                <p style="font-size:0.83rem; color:var(--text-muted); margin-bottom:1rem;">Authoritative RBAC policies enforced by API Gateway and downstream Spring Security services.</p>
+                <div class="table-scroll">
+                    <table>
+                        <thead><tr><th>Role</th><th>Loan Policy</th><th>Catalog &amp; Digital</th><th>User &amp; System Scope</th></tr></thead>
+                        <tbody>
+                            <tr><td><strong>ROLE_SUPER_ADMIN</strong> (and legacy <code>ROLE_ADMIN</code>)</td><td>Staff role – personal borrowing policy not applicable</td><td>Full Book &amp; Digital CRUD</td><td>Full user provisioning (all 5 roles), role reassignment, system reports</td></tr>
+                            <tr><td><strong>ROLE_LIBRARIAN</strong></td><td>Staff role – personal borrowing policy not applicable</td><td>Full Book &amp; Digital CRUD</td><td>Circulation desk, student fines, reservations, reader account provisioning</td></tr>
+                            <tr><td><strong>ROLE_FACULTY</strong></td><td>30 days · Max 5 books</td><td>Read Catalog, Digital PDFs, Bookmarks</td><td>Personal loans, renewals, reservations, reading lists, personal fines</td></tr>
+                            <tr><td><strong>ROLE_RESEARCHER</strong></td><td>30 days · Max 5 books</td><td>Read Catalog, Digital PDFs, Bookmarks</td><td>Personal loans, renewals, reservations, reading lists, personal fines</td></tr>
+                            <tr><td><strong>ROLE_STUDENT</strong></td><td>14 days · Max 3 books</td><td>Read Catalog, Digital PDFs, Bookmarks</td><td>Personal loans, renewals, reservations, reading lists, personal fines</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+        </div>
     </main>
 
     <div id="toast"></div>
@@ -569,8 +794,9 @@
         function updateUIForAuth() {
             const user = getCurrentUser();
             const isLoggedIn = user !== null;
+            const appMain = document.getElementById("appMain");
+            const sidebar = document.getElementById("roleSidebar");
             document.getElementById("authSection").style.display = isLoggedIn ? "none" : "block";
-            document.getElementById("mainTabsBar").style.display = isLoggedIn ? "block" : "none";
             document.getElementById("userProfileSection").style.display = isLoggedIn ? "flex" : "none";
 
             if (isLoggedIn) {
@@ -578,26 +804,122 @@
                 const roleBadge = document.getElementById("displayRole");
                 const role = user.role || "ROLE_STUDENT";
                 const isStaff = role === "ROLE_LIBRARIAN" || role === "ROLE_SUPER_ADMIN" || role === "ROLE_ADMIN";
+                const isResearcher = role === "ROLE_RESEARCHER";
                 roleBadge.textContent = role.replace("ROLE_", "").replace("_", " ");
                 roleBadge.className = `role-badge ${isStaff ? 'role-admin' : 'role-user'}`;
                 document.getElementById("tabBtnAdmin").style.display = isStaff ? "inline-flex" : "none";
                 document.getElementById("digitalStaffPanel").style.display = isStaff ? "block" : "none";
+                const bmToggleBtn = document.getElementById("digitalBookmarksToggleBtn");
+                if (bmToggleBtn) bmToggleBtn.style.display = isStaff ? "none" : "inline-flex";
                 configureAdminUserControls(role);
                 loadNotificationsBadgeOnly();
-                switchTab("books");
+
+                if (isResearcher) {
+                    // Preserve Researcher dashboard completely unchanged
+                    document.getElementById("mainTabsBar").style.display = "block";
+                    if (sidebar) sidebar.style.display = "none";
+                    if (appMain) appMain.classList.remove("with-sidebar");
+                    switchTab("books");
+                } else {
+                    document.getElementById("mainTabsBar").style.display = "none";
+                    if (sidebar) sidebar.style.display = "block";
+                    if (appMain) appMain.classList.add("with-sidebar");
+                    renderRoleSidebar(role);
+                    switchTab("overview");
+                }
             } else {
-                document.getElementById("booksSection").style.display = "none";
-                document.getElementById("digitalSection").style.display = "none";
-                document.getElementById("loansSection").style.display = "none";
-                document.getElementById("finesSection").style.display = "none";
-                document.getElementById("readingListsSection").style.display = "none";
-                document.getElementById("notificationsSection").style.display = "none";
-                document.getElementById("adminSection").style.display = "none";
+                document.getElementById("mainTabsBar").style.display = "none";
+                if (sidebar) sidebar.style.display = "none";
+                if (appMain) appMain.classList.remove("with-sidebar");
+                hideAllWorkspaceSections();
             }
+        }
+
+        function hideAllWorkspaceSections() {
+            const ids = [
+                "roleOverviewSection", "booksSection", "digitalSection", "loansSection",
+                "finesSection", "readingListsSection", "notificationsSection", "adminSection",
+                "librarianCirculationSection", "librarianFinesSection", "librarianMembersSection",
+                "roleReportsSection", "superAdminInfoSection"
+            ];
+            ids.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.style.display = "none";
+            });
+        }
+
+        function renderRoleSidebar(role) {
+            const titleEl = document.getElementById("sidebarRoleTitle");
+            const subEl = document.getElementById("sidebarRoleSub");
+            const navEl = document.getElementById("sidebarNav");
+            if (!navEl) return;
+
+            let items = [];
+            if (isSuperAdminRole(role)) {
+                titleEl.textContent = "Super Admin Console";
+                subEl.textContent = "Institution Administration";
+                items = [
+                    { tab: "overview", label: "System Overview" },
+                    { tab: "admin", label: "Users & Catalog Admin" },
+                    { tab: "books", label: "Book Catalog CRUD" },
+                    { tab: "digital", label: "Digital Library CRUD" },
+                    { tab: "circulation", label: "Loans & Overdue" },
+                    { tab: "staff-fines", label: "Student Fines" },
+                    { tab: "reports", label: "Reports & CSV Export" },
+                    { tab: "sys-admin", label: "Administration" }
+                ];
+            } else if (role === "ROLE_LIBRARIAN") {
+                titleEl.textContent = "Librarian Operations";
+                subEl.textContent = "Daily Circulation & Catalog";
+                items = [
+                    { tab: "overview", label: "Operations Overview" },
+                    { tab: "books", label: "Book Catalog" },
+                    { tab: "circulation", label: "Circulation Desk" },
+                    { tab: "staff-fines", label: "Student Fines" },
+                    { tab: "members", label: "Member Management" },
+                    { tab: "digital", label: "Digital Library" },
+                    { tab: "admin", label: "Add Book & Reservations" },
+                    { tab: "reports", label: "Library Reports" }
+                ];
+            } else if (role === "ROLE_FACULTY") {
+                titleEl.textContent = "Faculty Workspace";
+                subEl.textContent = "30-Day Loans · Max 5 Books";
+                items = [
+                    { tab: "overview", label: "Faculty Home" },
+                    { tab: "books", label: "Academic Catalog" },
+                    { tab: "digital", label: "Digital Repository" },
+                    { tab: "loans", label: "My Academic Borrowing" },
+                    { tab: "fines", label: "My Fines" },
+                    { tab: "reading-lists", label: "Reading Lists" },
+                    { tab: "notifications", label: "Notifications", badge: true }
+                ];
+            } else {
+                titleEl.textContent = "Student Workspace";
+                subEl.textContent = "14-Day Loans · Max 3 Books";
+                items = [
+                    { tab: "overview", label: "Student Home" },
+                    { tab: "books", label: "Book Discovery" },
+                    { tab: "loans", label: "My Borrowing" },
+                    { tab: "fines", label: "My Fines" },
+                    { tab: "reading-lists", label: "My Personal Library" },
+                    { tab: "digital", label: "Digital PDFs" },
+                    { tab: "notifications", label: "Notifications", badge: true }
+                ];
+            }
+
+            navEl.innerHTML = items.map(it => `
+                <button type="button" class="sidebar-btn" data-role-tab="${it.tab}" onclick="switchTab('${it.tab}')">
+                    <span>${it.label}</span>
+                    ${it.badge ? `<span class="sidebar-notif-badge" style="display:none; background:var(--danger); color:#fff; border-radius:999px; padding:0.1rem 0.45rem; font-size:0.72rem;">0</span>` : ''}
+                </button>
+            `).join("");
         }
 
         function switchTab(tabId) {
             document.querySelectorAll(".tab-btn").forEach(btn => btn.classList.remove("active"));
+            document.querySelectorAll(".sidebar-btn").forEach(btn => {
+                btn.classList.toggle("active", btn.getAttribute("data-role-tab") === tabId);
+            });
             const btnIdMap = {
                 "books": "tabBtnBooks",
                 "digital": "tabBtnDigital",
@@ -610,21 +932,46 @@
             const btn = document.getElementById(btnIdMap[tabId]);
             if (btn) btn.classList.add("active");
 
-            document.getElementById("booksSection").style.display = tabId === "books" ? "block" : "none";
-            document.getElementById("digitalSection").style.display = tabId === "digital" ? "block" : "none";
-            document.getElementById("loansSection").style.display = tabId === "loans" ? "block" : "none";
-            document.getElementById("finesSection").style.display = tabId === "fines" ? "block" : "none";
-            document.getElementById("readingListsSection").style.display = tabId === "reading-lists" ? "block" : "none";
-            document.getElementById("notificationsSection").style.display = tabId === "notifications" ? "block" : "none";
-            document.getElementById("adminSection").style.display = tabId === "admin" ? "block" : "none";
+            hideAllWorkspaceSections();
+            const sectionMap = {
+                "overview": "roleOverviewSection",
+                "books": "booksSection",
+                "digital": "digitalSection",
+                "loans": "loansSection",
+                "fines": "finesSection",
+                "reading-lists": "readingListsSection",
+                "notifications": "notificationsSection",
+                "admin": "adminSection",
+                "circulation": "librarianCirculationSection",
+                "staff-fines": "librarianFinesSection",
+                "members": "librarianMembersSection",
+                "reports": "roleReportsSection",
+                "sys-admin": "superAdminInfoSection"
+            };
+            const targetId = sectionMap[tabId] || "booksSection";
+            const targetEl = document.getElementById(targetId);
+            if (targetEl) targetEl.style.display = "block";
 
-            if (tabId === "books") { loadBooks(); loadRecommendations(); }
+            if (tabId === "overview") loadRoleOverview();
+            if (tabId === "books") { loadBooks(); if (!isStaffUser()) loadRecommendations(); else { const rp = document.getElementById("recommendationsPanel"); if (rp) rp.style.display = "none"; } }
             if (tabId === "digital") loadDigitalResources();
             if (tabId === "loans") { loadUserLoans(); loadMyReservations(); }
             if (tabId === "fines") loadUserFines();
             if (tabId === "reading-lists") loadReadingLists();
             if (tabId === "notifications") loadNotifications();
-            if (tabId === "admin") { loadAdminActiveLoans(); loadAdminAllFines(); loadAdminUsers(); loadAdminReservations(); }
+            if (tabId === "admin") { loadAdminBooks(); loadAdminActiveLoans(); loadAdminAllFines(); loadAdminUsers(); loadAdminReservations(); }
+            if (tabId === "circulation") loadCirculationDesk();
+            if (tabId === "staff-fines") loadStaffStudentFines();
+            if (tabId === "members") loadMemberDirectory();
+            if (tabId === "reports") loadRoleReports();
+        }
+
+        let cachedBooks = [];
+
+        function isStaffUser() {
+            const user = getCurrentUser();
+            const role = user && user.role ? user.role : "";
+            return role === "ROLE_LIBRARIAN" || role === "ROLE_SUPER_ADMIN" || role === "ROLE_ADMIN";
         }
 
         async function loadBooks(query = "") {
@@ -632,7 +979,16 @@
             listDiv.innerHTML = `<div class="empty-state" style="grid-column: 1/-1;">Loading books...</div>`;
             try {
                 const endpoint = query ? `/books/search?query=${encodeURIComponent(query)}` : "/books";
-                const books = await apiRequest(endpoint);
+                const rawBooks = await apiRequest(endpoint);
+                cachedBooks = rawBooks || [];
+                const availFilterEl = document.getElementById("bookAvailabilityFilter");
+                const availFilter = availFilterEl ? availFilterEl.value : "ALL";
+                const books = cachedBooks.filter(b => {
+                    if (availFilter === "AVAILABLE") return b.availableCopies > 0;
+                    if (availFilter === "OUT_OF_STOCK") return b.availableCopies <= 0;
+                    return true;
+                });
+                const staff = isStaffUser();
                 if (!books || books.length === 0) {
                     listDiv.innerHTML = `<div class="empty-state" style="grid-column: 1/-1;">No books found matching criteria.</div>`;
                     return;
@@ -655,9 +1011,15 @@
                                 <span><strong>Total:</strong> ${b.totalCopies}</span>
                             </div>
                         </div>
-                        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem; border-top:1px solid #f1f5f9; padding-top:0.75rem;">
-                            <button type="button" class="btn btn-outline btn-sm" onclick="openReadingListModal('BOOK', ${b.id}, '${escapeHtml(b.title)}')">+ List</button>
-                            ${b.availableCopies > 0 ? `
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem; flex-wrap:wrap; border-top:1px solid #f1f5f9; padding-top:0.75rem;">
+                            <div style="display:flex; gap:0.35rem;">
+                                ${!staff ? `<button type="button" class="btn btn-outline btn-sm" onclick="openReadingListModal('BOOK', ${b.id}, '${escapeHtml(b.title)}')">+ List</button>` : ''}
+                                ${staff ? `
+                                    <button type="button" class="btn btn-outline btn-sm" onclick="openEditBookModal(${b.id})">Edit</button>
+                                    <button type="button" class="btn btn-outline btn-sm" style="color:var(--danger);" onclick="deleteBook(${b.id}, this)">Delete</button>
+                                ` : ''}
+                            </div>
+                            ${!staff ? (b.availableCopies > 0 ? `
                                 <button class="btn btn-primary btn-sm" onclick="borrowBook(${b.id}, '${escapeHtml(b.title)}', this)">
                                     Borrow Resource
                                 </button>
@@ -665,7 +1027,7 @@
                                 <button class="btn btn-outline btn-sm" onclick="reserveBook(${b.id}, '${escapeHtml(b.title)}', this)">
                                     Reserve Book
                                 </button>
-                            `}
+                            `) : `<span style="font-size:0.76rem; color:var(--text-muted);">Catalog Item #${b.id}</span>`}
                         </div>
                     </div>
                 `).join("");
@@ -807,7 +1169,120 @@
                 const res = await apiRequest("/books", { method: "POST", body: bookData });
                 showToast(`Book "${res.title}" added to catalog!`, "success");
                 document.getElementById("addBookForm").reset();
+                loadBooks();
+                loadAdminBooks();
             } catch (e) {}
+        }
+
+        async function loadAdminBooks() {
+            const tbody = document.getElementById("adminBooksTableBody");
+            if (!tbody) return;
+            tbody.innerHTML = `<tr><td colspan="7" class="empty-state">Loading catalog...</td></tr>`;
+            try {
+                const books = await apiRequest("/books");
+                cachedBooks = books || [];
+                if (!books || books.length === 0) {
+                    tbody.innerHTML = `<tr><td colspan="7" class="empty-state">No books in catalog.</td></tr>`;
+                    return;
+                }
+                tbody.innerHTML = books.map(b => `
+                    <tr>
+                        <td>#${b.id}</td>
+                        <td><strong>${escapeHtml(b.title)}</strong></td>
+                        <td>${escapeHtml(b.author)}</td>
+                        <td>${escapeHtml(b.isbn)}</td>
+                        <td>${b.availableCopies} / ${b.totalCopies}</td>
+                        <td>${escapeHtml(b.shelfLocation || '—')}</td>
+                        <td style="display:flex; gap:0.35rem;">
+                            <button type="button" class="btn btn-outline btn-sm" onclick="openEditBookModal(${b.id})">Edit</button>
+                            <button type="button" class="btn btn-outline btn-sm" style="color:var(--danger);" onclick="deleteBook(${b.id}, this)">Delete</button>
+                        </td>
+                    </tr>
+                `).join("");
+            } catch (e) {
+                tbody.innerHTML = `<tr><td colspan="7" class="empty-state">Failed to load catalog.</td></tr>`;
+            }
+        }
+
+        async function openEditBookModal(bookId) {
+            if (!isStaffUser()) {
+                showToast("Access Denied: Staff role required", "error");
+                return;
+            }
+            let book = cachedBooks.find(b => b.id === bookId);
+            if (!book) {
+                try {
+                    book = await apiRequest(`/books/${bookId}`);
+                } catch (e) { return; }
+            }
+            document.getElementById("editBookId").value = book.id;
+            document.getElementById("editBookModalHeading").textContent = `Edit Book #${book.id}`;
+            document.getElementById("editBookTitle").value = book.title || "";
+            document.getElementById("editBookAuthor").value = book.author || "";
+            document.getElementById("editBookCategory").value = book.category || "";
+            document.getElementById("editBookIsbn").value = book.isbn || "";
+            document.getElementById("editBookPublisher").value = book.publisher || "";
+            document.getElementById("editBookTotalCopies").value = book.totalCopies;
+            document.getElementById("editBookAvailableCopies").value = book.availableCopies;
+            document.getElementById("editBookShelf").value = book.shelfLocation || "";
+            document.getElementById("editBookModal").style.display = "flex";
+        }
+
+        function closeEditBookModal() {
+            document.getElementById("editBookModal").style.display = "none";
+            document.getElementById("editBookForm").reset();
+        }
+
+        async function handleUpdateBook(e) {
+            e.preventDefault();
+            if (!isStaffUser()) return;
+            const id = document.getElementById("editBookId").value;
+            const btn = document.getElementById("editBookSubmitBtn");
+            const payload = {
+                title: document.getElementById("editBookTitle").value.trim(),
+                author: document.getElementById("editBookAuthor").value.trim(),
+                category: document.getElementById("editBookCategory").value.trim(),
+                isbn: document.getElementById("editBookIsbn").value.trim(),
+                publisher: document.getElementById("editBookPublisher").value.trim(),
+                totalCopies: parseInt(document.getElementById("editBookTotalCopies").value, 10),
+                availableCopies: parseInt(document.getElementById("editBookAvailableCopies").value, 10),
+                shelfLocation: document.getElementById("editBookShelf").value.trim()
+            };
+            if (btn) { btn.disabled = true; btn.textContent = "Saving..."; }
+            try {
+                const updated = await apiRequest(`/books/${id}`, { method: "PUT", body: payload });
+                showToast(`Book "${updated.title}" updated!`, "success");
+                closeEditBookModal();
+                loadBooks();
+                loadAdminBooks();
+            } catch (e) {
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = "Save Changes"; }
+            }
+        }
+
+        async function deleteBook(bookId, btn) {
+            if (!isStaffUser()) {
+                showToast("Access Denied: Staff role required", "error");
+                return;
+            }
+            const book = cachedBooks.find(b => b.id === bookId);
+            const label = book ? `"${book.title}" (#${bookId})` : `#${bookId}`;
+            if (!confirm(`Delete book ${label}? This action cannot be undone.`)) return;
+            const actionKey = `delete-book-${bookId}`;
+            if (inFlightActions.has(actionKey)) return;
+            inFlightActions.add(actionKey);
+            if (btn) { btn.disabled = true; btn.textContent = "Deleting..."; }
+            try {
+                await apiRequest(`/books/${bookId}`, { method: "DELETE" });
+                showToast(`Book ${label} deleted!`, "success");
+                loadBooks();
+                loadAdminBooks();
+            } catch (e) {
+            } finally {
+                inFlightActions.delete(actionKey);
+                if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = "Delete"; }
+            }
         }
 
         async function loadAdminActiveLoans() {
@@ -879,6 +1354,8 @@
             }
         }
 
+        let cachedAdminUsers = [];
+
         async function loadAdminUsers() {
             const tbody = document.getElementById("adminUsersTableBody");
             const currentUser = getCurrentUser();
@@ -887,50 +1364,70 @@
             tbody.innerHTML = `<tr><td colspan="${colSpan}" class="empty-state">Loading user accounts...</td></tr>`;
             try {
                 const users = await apiRequest("/auth/admin/users");
-                if (!users || users.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="${colSpan}" class="empty-state">No user accounts found.</td></tr>`;
-                    return;
-                }
-                const allRoles = ["ROLE_STUDENT", "ROLE_FACULTY", "ROLE_RESEARCHER", "ROLE_LIBRARIAN", "ROLE_SUPER_ADMIN"];
-                tbody.innerHTML = users.map(u => {
-                    const isStaffBadge = isSuperAdminRole(u.role) || u.role === "ROLE_LIBRARIAN";
-                    const roleOptionsHtml = [
-                        ...(allRoles.includes(u.role) ? [] : [`<option value="${escapeHtml(u.role)}" selected disabled>${escapeHtml(u.role)} (Legacy)</option>`]),
-                        ...allRoles.map(r => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${r.replace('ROLE_', '')}</option>`)
-                    ].join("");
-                    return `
-                        <tr>
-                            <td>#${u.id}</td>
-                            <td><strong>${escapeHtml(u.username)}</strong>${u.fullName ? `<div style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(u.fullName)}</div>` : ''}</td>
-                            <td>${escapeHtml(u.email)}</td>
-                            <td><span class="role-badge ${isStaffBadge ? 'role-admin' : 'role-user'}">${escapeHtml(u.role)}</span></td>
-                            ${isSuper ? `
-                                <td>
-                                    <div style="display:flex; gap:0.4rem; align-items:center;">
-                                        <select id="roleSelect-${u.id}" class="form-control" style="padding:0.25rem 0.4rem; font-size:0.78rem; width:auto;">
-                                            ${roleOptionsHtml}
-                                        </select>
-                                        <button type="button" class="btn btn-outline btn-sm" onclick="handleUpdateUserRole(${u.id}, this)">Save</button>
-                                    </div>
-                                </td>
-                            ` : ''}
-                        </tr>
-                    `;
-                }).join("");
+                cachedAdminUsers = users || [];
+                renderFilteredAdminUsers();
             } catch (e) {
                 tbody.innerHTML = `<tr><td colspan="${colSpan}" class="empty-state">Unable to load user directory.</td></tr>`;
             }
         }
 
+        function renderFilteredAdminUsers() {
+            const tbody = document.getElementById("adminUsersTableBody");
+            const currentUser = getCurrentUser();
+            const isSuper = currentUser && isSuperAdminRole(currentUser.role);
+            const colSpan = isSuper ? 5 : 4;
+            const search = (document.getElementById("adminUserSearchInput")?.value || "").trim().toLowerCase();
+            const roleFilter = document.getElementById("adminUserRoleFilter")?.value || "";
+            const users = cachedAdminUsers.filter(u => {
+                const matchRole = !roleFilter || u.role === roleFilter;
+                const matchText = !search ||
+                    (u.username || "").toLowerCase().includes(search) ||
+                    (u.email || "").toLowerCase().includes(search) ||
+                    (u.fullName || "").toLowerCase().includes(search);
+                return matchRole && matchText;
+            });
+            if (!users || users.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="${colSpan}" class="empty-state">No user accounts found.</td></tr>`;
+                return;
+            }
+            const allRoles = ["ROLE_STUDENT", "ROLE_FACULTY", "ROLE_RESEARCHER", "ROLE_LIBRARIAN", "ROLE_SUPER_ADMIN"];
+            tbody.innerHTML = users.map(u => {
+                const isStaffBadge = isSuperAdminRole(u.role) || u.role === "ROLE_LIBRARIAN";
+                const roleOptionsHtml = [
+                    ...(allRoles.includes(u.role) ? [] : [`<option value="${escapeHtml(u.role)}" selected disabled>${escapeHtml(u.role)} (Legacy)</option>`]),
+                    ...allRoles.map(r => `<option value="${r}" ${u.role === r ? 'selected' : ''}>${r.replace('ROLE_', '')}</option>`)
+                ].join("");
+                return `
+                    <tr>
+                        <td>#${u.id}</td>
+                        <td><strong>${escapeHtml(u.username)}</strong>${u.fullName ? `<div style="font-size:0.75rem;color:var(--text-muted);">${escapeHtml(u.fullName)}</div>` : ''}</td>
+                        <td>${escapeHtml(u.email)}</td>
+                        <td><span class="role-badge ${isStaffBadge ? 'role-admin' : 'role-user'}">${escapeHtml(u.role)}</span></td>
+                        ${isSuper ? `
+                            <td>
+                                <div style="display:flex; gap:0.4rem; align-items:center;">
+                                    <select id="roleSelect-${u.id}" class="form-control" style="padding:0.25rem 0.4rem; font-size:0.78rem; width:auto;">
+                                        ${roleOptionsHtml}
+                                    </select>
+                                    <button type="button" class="btn btn-outline btn-sm" onclick="handleUpdateUserRole(${u.id}, this)">Save</button>
+                                </div>
+                            </td>
+                        ` : ''}
+                    </tr>
+                `;
+            }).join("");
+        }
+
         async function handleAdminCreateUser(e) {
             e.preventDefault();
             const btn = document.getElementById("adminCreateUserBtn");
+            const selectedRole = document.getElementById("adminUserRole").value;
             const payload = {
                 username: document.getElementById("adminUserUsername").value.trim(),
                 fullName: document.getElementById("adminUserFullName").value.trim(),
                 email: document.getElementById("adminUserEmail").value.trim(),
                 password: document.getElementById("adminUserPassword").value,
-                role: document.getElementById("adminUserRole").value
+                role: selectedRole
             };
             btn.disabled = true;
             btn.textContent = "Creating...";
@@ -938,11 +1435,40 @@
                 const res = await apiRequest("/auth/admin/users", { method: "POST", body: payload });
                 showToast(`Created account ${res.username} (${res.role})`, "success");
                 document.getElementById("createUserForm").reset();
+                const current = getCurrentUser();
+                if (current) configureAdminUserControls(current.role);
                 loadAdminUsers();
+                loadMemberDirectory();
             } catch (err) {
             } finally {
                 btn.disabled = false;
                 btn.textContent = "Create Account";
+            }
+        }
+
+        async function handleCreateMemberAccount(e) {
+            e.preventDefault();
+            const btn = document.getElementById("memberCreateUserBtn");
+            const selectedRole = document.getElementById("memberUserRole").value;
+            const payload = {
+                username: document.getElementById("memberUserUsername").value.trim(),
+                fullName: document.getElementById("memberUserFullName").value.trim(),
+                email: document.getElementById("memberUserEmail").value.trim(),
+                password: document.getElementById("memberUserPassword").value,
+                role: selectedRole
+            };
+            btn.disabled = true;
+            btn.textContent = "Creating...";
+            try {
+                const res = await apiRequest("/auth/admin/users", { method: "POST", body: payload });
+                showToast(`Created reader account ${res.username} (${res.role})`, "success");
+                document.getElementById("memberCreateUserForm").reset();
+                loadMemberDirectory();
+                loadAdminUsers();
+            } catch (err) {
+            } finally {
+                btn.disabled = false;
+                btn.textContent = "Create Reader Account";
             }
         }
 
@@ -1046,10 +1572,12 @@
                             <div style="display:flex; flex-wrap:wrap; gap:0.4rem; justify-content:space-between; align-items:center; border-top:1px solid #f1f5f9; padding-top:0.75rem;">
                                 <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
                                     <button type="button" class="btn btn-primary btn-sm" onclick="openDigitalPdf(${r.id}, '${escapeHtml(r.title)}')">Read PDF</button>
-                                    <button type="button" class="btn ${isSaved ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="toggleDigitalBookmark(${r.id}, ${isSaved}, this)">
-                                        ${isSaved ? '★ Saved' : '☆ Bookmark'}
-                                    </button>
-                                    <button type="button" class="btn btn-outline btn-sm" onclick="openReadingListModal('DIGITAL_RESOURCE', ${r.id}, '${escapeHtml(r.title)}')">+ List</button>
+                                    ${!isStaff ? `
+                                        <button type="button" class="btn ${isSaved ? 'btn-primary' : 'btn-outline'} btn-sm" onclick="toggleDigitalBookmark(${r.id}, ${isSaved}, this)">
+                                            ${isSaved ? '★ Saved' : '☆ Bookmark'}
+                                        </button>
+                                        <button type="button" class="btn btn-outline btn-sm" onclick="openReadingListModal('DIGITAL_RESOURCE', ${r.id}, '${escapeHtml(r.title)}')">+ List</button>
+                                    ` : ''}
                                 </div>
                                 ${isStaff ? `
                                     <div style="display:flex; gap:0.35rem;">
@@ -1465,13 +1993,22 @@
 
         function updateNotifBadge(count) {
             const badge = document.getElementById("notifUnreadBadge");
-            if (!badge) return;
-            if (count > 0) {
-                badge.textContent = String(count);
-                badge.style.display = "inline-block";
-            } else {
-                badge.style.display = "none";
+            if (badge) {
+                if (count > 0) {
+                    badge.textContent = String(count);
+                    badge.style.display = "inline-block";
+                } else {
+                    badge.style.display = "none";
+                }
             }
+            document.querySelectorAll(".sidebar-notif-badge").forEach(el => {
+                if (count > 0) {
+                    el.textContent = String(count);
+                    el.style.display = "inline-block";
+                } else {
+                    el.style.display = "none";
+                }
+            });
         }
 
         async function loadNotificationsBadgeOnly() {
@@ -1525,6 +2062,464 @@
                 showToast("All notifications marked as read", "success");
                 loadNotifications();
             } catch (e) {}
+        }
+
+        // ================= ROLE-BASED DASHBOARDS, CIRCULATION DESK, STUDENT FINES & REPORTS =================
+
+        function kpiCard(label, value, sub = "") {
+            return `
+                <div class="kpi-card">
+                    <div class="kpi-label">${escapeHtml(label)}</div>
+                    <div class="kpi-value">${escapeHtml(String(value))}</div>
+                    ${sub ? `<div class="kpi-sub">${escapeHtml(sub)}</div>` : ''}
+                </div>
+            `;
+        }
+
+        async function loadRoleOverview() {
+            const user = getCurrentUser();
+            if (!user) return;
+            const role = user.role || "ROLE_STUDENT";
+            const headerEl = document.getElementById("roleOverviewHeader");
+            const kpiEl = document.getElementById("roleKpiGrid");
+            const bodyEl = document.getElementById("roleOverviewBody");
+            const today = new Date().toISOString().split('T')[0];
+            const soonCutoff = new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0];
+
+            kpiEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">Loading overview metrics...</div>`;
+            bodyEl.innerHTML = "";
+
+            try {
+                if (isSuperAdminRole(role) || role === "ROLE_LIBRARIAN") {
+                    const [books, loans, fines, reservations, users, digitalPage] = await Promise.all([
+                        apiRequest("/books").catch(() => []),
+                        apiRequest("/borrow/active").catch(() => []),
+                        apiRequest("/fines/all").catch(() => []),
+                        apiRequest("/borrow/reservations").catch(() => []),
+                        apiRequest("/auth/admin/users").catch(() => []),
+                        apiRequest("/digital/resources?size=1").catch(() => ({ totalElements: 0 }))
+                    ]);
+
+                    const userMap = new Map((users || []).map(u => [u.id, u]));
+                    const totalBooks = (books || []).length;
+                    const availableCopies = (books || []).reduce((sum, b) => sum + (b.availableCopies || 0), 0);
+                    const activeLoans = (loans || []).length;
+                    const overdueLoans = (loans || []).filter(l => l.status === "OVERDUE" || l.dueDate < today).length;
+                    const studentUnpaidFines = (fines || []).filter(f => {
+                        const u = userMap.get(f.userId);
+                        return u && u.role === "ROLE_STUDENT" && f.fineStatus === "UNPAID";
+                    });
+                    const unpaidFinesTotal = studentUnpaidFines.reduce((sum, f) => sum + Number(f.fineAmount || 0), 0);
+                    const pendingReservations = (reservations || []).filter(r => r.status === "WAITING" || r.status === "NOTIFIED").length;
+                    const digitalCount = digitalPage && typeof digitalPage.totalElements === "number" ? digitalPage.totalElements : 0;
+
+                    const studentsCount = (users || []).filter(u => u.role === "ROLE_STUDENT").length;
+                    const facultyCount = (users || []).filter(u => u.role === "ROLE_FACULTY").length;
+                    const researcherCount = (users || []).filter(u => u.role === "ROLE_RESEARCHER").length;
+                    const librarianCount = (users || []).filter(u => u.role === "ROLE_LIBRARIAN").length;
+
+                    if (isSuperAdminRole(role)) {
+                        headerEl.innerHTML = `<div><strong>Super Admin Console</strong> — Institution-wide users, catalog, circulation, fines, and digital repository</div><button class="btn btn-primary btn-sm" onclick="switchTab('admin')">Manage Users &amp; Catalog</button>`;
+                        kpiEl.innerHTML = [
+                            kpiCard("Total Users", (users || []).length),
+                            kpiCard("Students", studentsCount),
+                            kpiCard("Faculty", facultyCount),
+                            kpiCard("Librarians", librarianCount),
+                            kpiCard("Total Books", totalBooks),
+                            kpiCard("Available Copies", availableCopies),
+                            kpiCard("Active Loans", activeLoans),
+                            kpiCard("Overdue Loans", overdueLoans),
+                            kpiCard("Unpaid Student Fines", `$${unpaidFinesTotal.toFixed(2)}`, `${studentUnpaidFines.length} unpaid`),
+                            kpiCard("Pending Reservations", pendingReservations),
+                            kpiCard("Digital Resources", digitalCount)
+                        ].join("");
+                        bodyEl.innerHTML = `
+                            <div class="table-card" style="padding:1.2rem;">
+                                <h3 style="color:var(--primary); margin-bottom:0.65rem;">User Distribution</h3>
+                                <div style="display:flex; flex-wrap:wrap; gap:0.75rem; font-size:0.86rem;">
+                                    <span class="book-category">Students: ${studentsCount}</span>
+                                    <span class="book-category">Faculty: ${facultyCount}</span>
+                                    <span class="book-category">Researchers: ${researcherCount}</span>
+                                    <span class="book-category">Librarians: ${librarianCount}</span>
+                                    <span class="book-category">Super/Legacy Admins: ${(users || []).filter(u => isSuperAdminRole(u.role)).length}</span>
+                                </div>
+                            </div>
+                        `;
+                    } else {
+                        const membersCount = studentsCount + facultyCount + researcherCount;
+                        headerEl.innerHTML = `<div><strong>Librarian Operations Dashboard</strong> — Daily book catalog, circulation desk, student fines, and reservations</div><button class="btn btn-primary btn-sm" onclick="switchTab('circulation')">Open Circulation Desk</button>`;
+                        kpiEl.innerHTML = [
+                            kpiCard("Total Books", totalBooks),
+                            kpiCard("Available Copies", availableCopies),
+                            kpiCard("Currently Borrowed", activeLoans),
+                            kpiCard("Overdue Books", overdueLoans),
+                            kpiCard("Unpaid Student Fines", `$${unpaidFinesTotal.toFixed(2)}`, `${studentUnpaidFines.length} unpaid`),
+                            kpiCard("Pending Reservations", pendingReservations),
+                            kpiCard("Library Members", membersCount, "Students, Faculty, Researchers")
+                        ].join("");
+                        bodyEl.innerHTML = `
+                            <div class="table-card" style="padding:1.2rem; display:flex; flex-wrap:wrap; gap:0.65rem; align-items:center;">
+                                <strong style="color:var(--primary); margin-right:0.5rem;">Quick Operations:</strong>
+                                <button class="btn btn-outline btn-sm" onclick="switchTab('books')">Manage Books</button>
+                                <button class="btn btn-outline btn-sm" onclick="switchTab('circulation')">Circulation Desk</button>
+                                <button class="btn btn-outline btn-sm" onclick="switchTab('staff-fines')">Student Fines</button>
+                                <button class="btn btn-outline btn-sm" onclick="switchTab('members')">View Members</button>
+                                <button class="btn btn-outline btn-sm" onclick="switchTab('reports')">Library Reports</button>
+                            </div>
+                        `;
+                    }
+                    return;
+                }
+
+                // Student or Faculty Overview
+                const [loans, fines, reservations, notifData] = await Promise.all([
+                    apiRequest(`/borrow/user/${user.userId}`).catch(() => []),
+                    apiRequest(`/fines/user/${user.userId}`).catch(() => []),
+                    apiRequest("/borrow/reservations/my").catch(() => []),
+                    apiRequest("/borrow/notifications").catch(() => ({ unreadCount: 0 }))
+                ]);
+
+                const activeLoans = (loans || []).filter(l => l.status === "BORROWED" || l.status === "OVERDUE");
+                const overdueLoans = activeLoans.filter(l => l.status === "OVERDUE" || l.dueDate < today);
+                const dueSoonLoans = activeLoans.filter(l => l.dueDate >= today && l.dueDate <= soonCutoff);
+                const activeRes = (reservations || []).filter(r => r.status === "WAITING" || r.status === "NOTIFIED");
+                const unpaidFines = (fines || []).filter(f => f.fineStatus === "UNPAID");
+                const unpaidAmount = unpaidFines.reduce((sum, f) => sum + Number(f.fineAmount || 0), 0);
+                const unreadCount = notifData && typeof notifData.unreadCount === "number" ? notifData.unreadCount : 0;
+
+                if (role === "ROLE_FACULTY") {
+                    headerEl.innerHTML = `<div><strong>Faculty Academic Workspace</strong> — Borrowing Policy: <strong>30-day loans · Maximum 5 active books</strong></div><button class="btn btn-primary btn-sm" onclick="switchTab('books')">Browse Academic Catalog</button>`;
+                    kpiEl.innerHTML = [
+                        kpiCard("Active Loans", activeLoans.length, "Limit: 5 books"),
+                        kpiCard("Books Due Soon", dueSoonLoans.length, "Within 3 days"),
+                        kpiCard("Active Reservations", activeRes.length),
+                        kpiCard("Personal Unpaid Fines", `$${unpaidAmount.toFixed(2)}`, `${unpaidFines.length} unpaid`),
+                        kpiCard("Unread Notifications", unreadCount)
+                    ].join("");
+                    bodyEl.innerHTML = `
+                        <div class="table-card" style="padding:1.2rem; display:flex; flex-wrap:wrap; gap:0.65rem;">
+                            <button class="btn btn-outline btn-sm" onclick="switchTab('books')">Academic Catalog</button>
+                            <button class="btn btn-outline btn-sm" onclick="switchTab('digital')">Digital Repository</button>
+                            <button class="btn btn-outline btn-sm" onclick="switchTab('loans')">My Academic Borrowing</button>
+                            <button class="btn btn-outline btn-sm" onclick="switchTab('reading-lists')">Reading Lists</button>
+                        </div>
+                    `;
+                } else {
+                    headerEl.innerHTML = `<div><strong>Student Library Workspace</strong> — Borrowing Policy: <strong>14-day loans · Maximum 3 active books</strong></div><button class="btn btn-primary btn-sm" onclick="switchTab('books')">Discover Books</button>`;
+                    kpiEl.innerHTML = [
+                        kpiCard("Currently Borrowed", activeLoans.length, "Limit: 3 books"),
+                        kpiCard("Books Due Soon", dueSoonLoans.length, "Within 3 days"),
+                        kpiCard("Overdue Books", overdueLoans.length),
+                        kpiCard("Active Reservations", activeRes.length),
+                        kpiCard("Personal Unpaid Fines", `$${unpaidAmount.toFixed(2)}`, `${unpaidFines.length} unpaid`),
+                        kpiCard("Unread Notifications", unreadCount)
+                    ].join("");
+                    bodyEl.innerHTML = `
+                        <div class="table-card" style="padding:1.2rem; display:flex; flex-wrap:wrap; gap:0.65rem;">
+                            <button class="btn btn-outline btn-sm" onclick="switchTab('books')">Browse Books</button>
+                            <button class="btn btn-outline btn-sm" onclick="switchTab('loans')">My Borrowing</button>
+                            <button class="btn btn-outline btn-sm" onclick="switchTab('fines')">My Fines</button>
+                            <button class="btn btn-outline btn-sm" onclick="switchTab('reading-lists')">My Personal Library</button>
+                        </div>
+                    `;
+                }
+            } catch (e) {
+                kpiEl.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">Unable to load overview data.</div>`;
+            }
+        }
+
+        let cachedCircLoans = [];
+        let cachedCircUsersMap = new Map();
+        let cachedCircFinesMap = new Map();
+
+        async function loadCirculationDesk() {
+            const tbody = document.getElementById("circDeskTableBody");
+            if (!tbody) return;
+            tbody.innerHTML = `<tr><td colspan="10" class="empty-state">Loading circulation records...</td></tr>`;
+            try {
+                const [loans, users, fines] = await Promise.all([
+                    apiRequest("/borrow/active"),
+                    apiRequest("/auth/admin/users").catch(() => []),
+                    apiRequest("/fines/all").catch(() => [])
+                ]);
+                cachedCircLoans = loans || [];
+                cachedCircUsersMap = new Map((users || []).map(u => [u.id, u]));
+                cachedCircFinesMap = new Map((fines || []).map(f => [f.borrowId, f]));
+                renderCirculationDesk();
+            } catch (e) {
+                tbody.innerHTML = `<tr><td colspan="10" class="empty-state">Failed to load circulation desk.</td></tr>`;
+            }
+        }
+
+        function renderCirculationDesk() {
+            const tbody = document.getElementById("circDeskTableBody");
+            if (!tbody) return;
+            const search = (document.getElementById("circSearchInput")?.value || "").trim().toLowerCase();
+            const filter = document.getElementById("circStatusFilter")?.value || "ALL";
+            const today = new Date().toISOString().split('T')[0];
+            const soonCutoff = new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0];
+
+            const rows = cachedCircLoans.filter(l => {
+                const u = cachedCircUsersMap.get(l.userId);
+                const studentName = u ? (u.fullName || u.username || "") : "";
+                const isOverdue = l.status === "OVERDUE" || l.dueDate < today;
+                const isDueSoon = !isOverdue && l.dueDate >= today && l.dueDate <= soonCutoff;
+                if (filter === "OVERDUE" && !isOverdue) return false;
+                if (filter === "DUE_SOON" && !isDueSoon) return false;
+                if (filter === "BORROWED" && isOverdue) return false;
+                if (!search) return true;
+                return studentName.toLowerCase().includes(search) ||
+                    String(l.userId).includes(search) ||
+                    (l.bookTitle || "").toLowerCase().includes(search);
+            });
+
+            if (rows.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="10" class="empty-state">No matching circulation records.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = rows.map(l => {
+                const u = cachedCircUsersMap.get(l.userId);
+                const studentName = u ? (u.fullName || u.username) : `User #${l.userId}`;
+                const fine = cachedCircFinesMap.get(l.id);
+                const isOverdue = l.status === "OVERDUE" || l.dueDate < today;
+                const isDueSoon = !isOverdue && l.dueDate >= today && l.dueDate <= soonCutoff;
+                const badgeClass = isOverdue ? "status-unpaid" : "status-borrowed";
+                const statusLabel = isOverdue ? "OVERDUE" : (isDueSoon ? "DUE SOON" : "BORROWED");
+                return `
+                    <tr>
+                        <td>#${l.id}</td>
+                        <td><strong>${escapeHtml(studentName)}</strong></td>
+                        <td>#${l.userId}</td>
+                        <td>${escapeHtml(l.bookTitle)}</td>
+                        <td>${l.borrowDate}</td>
+                        <td>${l.dueDate}</td>
+                        <td>${l.returnDate || '—'}</td>
+                        <td><span class="status-badge ${badgeClass}">${statusLabel}</span></td>
+                        <td>${fine ? `$${Number(fine.fineAmount).toFixed(2)} (${fine.fineStatus})` : '—'}</td>
+                        <td><button type="button" class="btn btn-primary btn-sm" onclick="staffMarkLoanReturned(${l.id}, this)">Mark Returned</button></td>
+                    </tr>
+                `;
+            }).join("");
+        }
+
+        async function staffMarkLoanReturned(borrowId, btn) {
+            if (!confirm(`Mark loan #${borrowId} as returned?`)) return;
+            if (btn) { btn.disabled = true; btn.textContent = "Returning..."; }
+            try {
+                const res = await apiRequest(`/borrow/return/${borrowId}`, { method: "POST" });
+                showToast(res.message || "Loan marked as returned!", res.fineAmount ? "error" : "success");
+                loadCirculationDesk();
+            } catch (e) {
+            } finally {
+                if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = "Mark Returned"; }
+            }
+        }
+
+        let cachedStudentFines = [];
+        let cachedFineUsersMap = new Map();
+        let cachedFineLoansMap = new Map();
+
+        async function loadStaffStudentFines() {
+            const tbody = document.getElementById("staffStudentFinesBody");
+            if (!tbody) return;
+            tbody.innerHTML = `<tr><td colspan="9" class="empty-state">Loading student fines...</td></tr>`;
+            try {
+                const [fines, users, activeLoans] = await Promise.all([
+                    apiRequest("/fines/all"),
+                    apiRequest("/auth/admin/users").catch(() => []),
+                    apiRequest("/borrow/active").catch(() => [])
+                ]);
+                cachedFineUsersMap = new Map((users || []).map(u => [u.id, u]));
+                cachedFineLoansMap = new Map((activeLoans || []).map(l => [l.id, l]));
+                // Strictly filter to ROLE_STUDENT accounts only
+                cachedStudentFines = (fines || []).filter(f => {
+                    const u = cachedFineUsersMap.get(f.userId);
+                    return u && u.role === "ROLE_STUDENT";
+                });
+                renderStaffStudentFines();
+            } catch (e) {
+                tbody.innerHTML = `<tr><td colspan="9" class="empty-state">Failed to load student fines.</td></tr>`;
+            }
+        }
+
+        function getFilteredSortedStudentFines() {
+            const search = (document.getElementById("staffFineSearchInput")?.value || "").trim().toLowerCase();
+            const statusFilter = document.getElementById("staffFineStatusFilter")?.value || "ALL";
+            const sortBy = document.getElementById("staffFineSortSelect")?.value || "NEWEST";
+
+            let list = cachedStudentFines.filter(f => {
+                if (statusFilter !== "ALL" && f.fineStatus !== statusFilter) return false;
+                if (!search) return true;
+                const u = cachedFineUsersMap.get(f.userId);
+                const name = u ? `${u.fullName || ''} ${u.username || ''}`.toLowerCase() : "";
+                return name.includes(search) || String(f.userId).includes(search) || String(f.borrowId).includes(search);
+            });
+
+            if (sortBy === "AMOUNT_DESC") list.sort((a, b) => Number(b.fineAmount) - Number(a.fineAmount));
+            else if (sortBy === "DAYS_DESC") list.sort((a, b) => b.daysOverdue - a.daysOverdue);
+            else list.sort((a, b) => b.id - a.id);
+            return list;
+        }
+
+        function renderStaffStudentFines() {
+            const tbody = document.getElementById("staffStudentFinesBody");
+            if (!tbody) return;
+            const rows = getFilteredSortedStudentFines();
+            if (rows.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="9" class="empty-state">No matching student fines found.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = rows.map(f => {
+                const u = cachedFineUsersMap.get(f.userId);
+                const studentName = u ? (u.fullName || u.username) : `Student #${f.userId}`;
+                const loan = cachedFineLoansMap.get(f.borrowId);
+                const loanLabel = loan ? `Loan #${f.borrowId} (${escapeHtml(loan.bookTitle)})` : `Loan #${f.borrowId}`;
+                return `
+                    <tr>
+                        <td>#${f.id}</td>
+                        <td><strong>${escapeHtml(studentName)}</strong></td>
+                        <td>#${f.userId}</td>
+                        <td>${loanLabel}</td>
+                        <td>${f.daysOverdue} day(s)</td>
+                        <td><strong>$${Number(f.fineAmount).toFixed(2)}</strong></td>
+                        <td><span class="status-badge ${f.fineStatus === 'UNPAID' ? 'status-unpaid' : 'status-paid'}">${f.fineStatus}</span></td>
+                        <td>${f.paidDate ? f.paidDate.replace('T', ' ').substring(0, 16) : '—'}</td>
+                        <td>${f.fineStatus === 'UNPAID' ? `<button type="button" class="btn btn-primary btn-sm" onclick="staffPayFine(${f.id}, ${Number(f.fineAmount)})">Mark Paid</button>` : '<span style="color:var(--success); font-weight:600;">Paid</span>'}</td>
+                    </tr>
+                `;
+            }).join("");
+        }
+
+        async function staffPayFine(fineId, amount) {
+            if (!confirm(`Confirm payment of $${amount.toFixed(2)} for Student Fine #${fineId}?`)) return;
+            try {
+                const res = await apiRequest(`/fines/${fineId}/pay`, { method: "PUT" });
+                showToast(res.message || "Fine marked as paid!", "success");
+                loadStaffStudentFines();
+            } catch (e) {}
+        }
+
+        function exportStudentFinesCsv() {
+            const rows = getFilteredSortedStudentFines();
+            const header = ["FineID", "StudentID", "StudentName", "LoanID", "OverdueDays", "Amount", "Status", "PaidAt"];
+            const csvRows = rows.map(f => {
+                const u = cachedFineUsersMap.get(f.userId);
+                const name = u ? (u.fullName || u.username) : `Student #${f.userId}`;
+                return [f.id, f.userId, name, f.borrowId, f.daysOverdue, Number(f.fineAmount).toFixed(2), f.fineStatus, f.paidDate || ""];
+            });
+            downloadCsv("student-fines.csv", [header, ...csvRows]);
+        }
+
+        let cachedMembers = [];
+        async function loadMemberDirectory() {
+            const tbody = document.getElementById("memberDirectoryBody");
+            if (!tbody) return;
+            tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Loading library members...</td></tr>`;
+            try {
+                const users = await apiRequest("/auth/admin/users");
+                cachedMembers = (users || []).filter(u =>
+                    u.role === "ROLE_STUDENT" || u.role === "ROLE_FACULTY" || u.role === "ROLE_RESEARCHER"
+                );
+                renderMemberDirectory();
+            } catch (e) {
+                tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Failed to load members.</td></tr>`;
+            }
+        }
+
+        function renderMemberDirectory() {
+            const tbody = document.getElementById("memberDirectoryBody");
+            if (!tbody) return;
+            const search = (document.getElementById("memberSearchInput")?.value || "").trim().toLowerCase();
+            const roleFilter = document.getElementById("memberRoleFilter")?.value || "ALL";
+            const rows = cachedMembers.filter(u => {
+                if (roleFilter !== "ALL" && u.role !== roleFilter) return false;
+                if (!search) return true;
+                return (u.username || "").toLowerCase().includes(search) ||
+                    (u.fullName || "").toLowerCase().includes(search) ||
+                    (u.email || "").toLowerCase().includes(search);
+            });
+            if (rows.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="empty-state">No matching library members.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = rows.map(u => `
+                <tr>
+                    <td>#${u.id}</td>
+                    <td><strong>${escapeHtml(u.username)}</strong></td>
+                    <td>${escapeHtml(u.fullName || '—')}</td>
+                    <td>${escapeHtml(u.email)}</td>
+                    <td><span class="role-badge role-user">${escapeHtml(u.role)}</span></td>
+                </tr>
+            `).join("");
+        }
+
+        let cachedReportsData = {};
+        async function loadRoleReports() {
+            const grid = document.getElementById("reportsSummaryGrid");
+            if (!grid) return;
+            const user = getCurrentUser();
+            const isSuper = user && isSuperAdminRole(user.role);
+            const exportUsersBtn = document.getElementById("exportUsersCsvBtn");
+            if (exportUsersBtn) exportUsersBtn.style.display = isSuper ? "inline-flex" : "none";
+            grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">Generating live reports...</div>`;
+            try {
+                const [books, loans, fines, reservations, users] = await Promise.all([
+                    apiRequest("/books").catch(() => []),
+                    apiRequest("/borrow/active").catch(() => []),
+                    apiRequest("/fines/all").catch(() => []),
+                    apiRequest("/borrow/reservations").catch(() => []),
+                    apiRequest("/auth/admin/users").catch(() => [])
+                ]);
+                const today = new Date().toISOString().split('T')[0];
+                const userMap = new Map((users || []).map(u => [u.id, u]));
+                const studentFines = (fines || []).filter(f => {
+                    const u = userMap.get(f.userId);
+                    return u && u.role === "ROLE_STUDENT";
+                });
+                cachedReportsData = { books, loans, studentFines, reservations, users, userMap };
+                const overdueCount = (loans || []).filter(l => l.status === "OVERDUE" || l.dueDate < today).length;
+                const unpaidFinesCount = studentFines.filter(f => f.fineStatus === "UNPAID").length;
+                const availableCopies = (books || []).reduce((s, b) => s + (b.availableCopies || 0), 0);
+                grid.innerHTML = [
+                    kpiCard("Catalog Titles", (books || []).length, `${availableCopies} copies available`),
+                    kpiCard("Active Loans", (loans || []).length, `${overdueCount} overdue`),
+                    kpiCard("Student Fines", studentFines.length, `${unpaidFinesCount} unpaid`),
+                    kpiCard("Reservations", (reservations || []).length),
+                    kpiCard("Total Accounts", (users || []).length)
+                ].join("");
+            } catch (e) {
+                grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">Failed to load report metrics.</div>`;
+            }
+        }
+
+        function exportReportCsv(kind) {
+            const d = cachedReportsData;
+            if (!d || !d.books) { showToast("Load reports first.", "info"); return; }
+            if (kind === "books") {
+                downloadCsv("book-availability.csv", [["ID","Title","Author","Category","ISBN","TotalCopies","AvailableCopies","Shelf"], ...d.books.map(b => [b.id, b.title, b.author, b.category, b.isbn, b.totalCopies, b.availableCopies, b.shelfLocation || ""])]);
+            } else if (kind === "loans") {
+                downloadCsv("active-overdue-loans.csv", [["LoanID","UserID","BookTitle","BorrowDate","DueDate","Status"], ...d.loans.map(l => [l.id, l.userId, l.bookTitle, l.borrowDate, l.dueDate, l.status])]);
+            } else if (kind === "fines") {
+                downloadCsv("student-fines-report.csv", [["FineID","UserID","BorrowID","DaysOverdue","Amount","Status","PaidAt"], ...d.studentFines.map(f => [f.id, f.userId, f.borrowId, f.daysOverdue, Number(f.fineAmount).toFixed(2), f.fineStatus, f.paidDate || ""])]);
+            } else if (kind === "reservations") {
+                downloadCsv("reservations-report.csv", [["ReservationID","UserID","BookID","BookTitle","Status","CreatedAt","NotifiedAt"], ...d.reservations.map(r => [r.id, r.userId, r.bookId, r.bookTitle, r.status, r.createdAt || "", r.notifiedAt || ""])]);
+            } else if (kind === "users") {
+                downloadCsv("user-distribution.csv", [["UserID","Username","FullName","Email","Role"], ...d.users.map(u => [u.id, u.username, u.fullName || "", u.email, u.role])]);
+            }
+        }
+
+        function downloadCsv(filename, rows) {
+            const csv = rows.map(row => row.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+            const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
 
         function escapeHtml(str) {

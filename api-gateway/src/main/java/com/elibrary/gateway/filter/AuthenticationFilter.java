@@ -44,7 +44,11 @@ public class AuthenticationFilter extends AbstractGatewayFilterFactory<Authentic
             }
 
             String token = authHeader.substring(7).trim();
+            if (token.isEmpty()) {
+                return onError(exchange, "Unauthorized: Empty JWT Bearer token.", HttpStatus.UNAUTHORIZED);
+            }
 
+            ServerHttpRequest mutatedRequest;
             try {
                 jwtUtil.validateToken(token);
                 if (jwtUtil.isTokenExpired(token)) {
@@ -70,7 +74,7 @@ public class AuthenticationFilter extends AbstractGatewayFilterFactory<Authentic
                     return onError(exchange, "Unauthorized: JWT token contains a non-numeric userId claim.", HttpStatus.UNAUTHORIZED);
                 }
 
-                ServerHttpRequest mutatedRequest = exchange.getRequest().mutate()
+                mutatedRequest = exchange.getRequest().mutate()
                         .headers(headers -> {
                             headers.remove("X-User-Id");
                             headers.remove("X-Username");
@@ -80,12 +84,11 @@ public class AuthenticationFilter extends AbstractGatewayFilterFactory<Authentic
                             headers.set("X-User-Role", role);
                         })
                         .build();
-
-                return chain.filter(exchange.mutate().request(mutatedRequest).build());
-
             } catch (Exception e) {
-                return onError(exchange, "Unauthorized: Invalid JWT token (" + e.getMessage() + ")", HttpStatus.UNAUTHORIZED);
+                return onError(exchange, "Unauthorized: Invalid or expired JWT token.", HttpStatus.UNAUTHORIZED);
             }
+
+            return chain.filter(exchange.mutate().request(mutatedRequest).build());
         };
     }
 
