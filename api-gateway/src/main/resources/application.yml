@@ -1,0 +1,71 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
+      globalcors:
+        corsConfigurations:
+          '[/**]':
+            allowedOrigins: "*"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+      routes:
+        - id: auth-service
+          uri: lb://AUTH-SERVICE
+          predicates:
+            - Path=/auth/**
+
+        - id: book-service
+          uri: lb://BOOK-SERVICE
+          predicates:
+            - Path=/books/**
+          filters:
+            - AuthenticationFilter
+
+        - id: digital-library-service
+          uri: lb://BOOK-SERVICE
+          predicates:
+            - Path=/digital/**
+          filters:
+            - AuthenticationFilter
+
+        - id: reading-lists-service
+          uri: lb://BOOK-SERVICE
+          predicates:
+            - Path=/reading-lists/**,/recommendations/**
+          filters:
+            - AuthenticationFilter
+
+        - id: borrow-service
+          uri: lb://BORROW-SERVICE
+          predicates:
+            - Path=/borrow/**
+          filters:
+            - AuthenticationFilter
+
+        - id: fine-service
+          uri: lb://FINE-SERVICE
+          predicates:
+            - Path=/fines/**
+          filters:
+            - AuthenticationFilter
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    prefer-ip-address: true
+
+jwt:
+  secret: ${JWT_SECRET:}
